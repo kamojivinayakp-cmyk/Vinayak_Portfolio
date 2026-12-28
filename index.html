@@ -1,22 +1,52 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Vinayak Kamoji</title><style>:root{color-scheme:light dark}body{margin:0;background:Canvas;color:CanvasText;font:16px -apple-system,system-ui,sans-serif}#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}@media(min-width:700px){#grid{grid-template-columns:repeat(6,1fr)}}#grid img{width:100%;aspect-ratio:1;object-fit:cover;display:block;cursor:pointer}h1{font-size:32px;margin:0;padding:calc(24px + env(safe-area-inset-top)) 16px 12px}button,input{font:inherit;padding:10px;margin:4px 0}
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vinayak Kamoji</title>
+<style>
+:root{color-scheme:light dark}
+body{margin:0;background:Canvas;color:CanvasText;font:16px -apple-system,system-ui,sans-serif}
+h1{font-size:32px;margin:0;padding:calc(24px + env(safe-area-inset-top)) 16px 12px}
+#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
+@media(min-width:700px){#grid{grid-template-columns:repeat(6,1fr)}}
+#grid img{width:100%;aspect-ratio:1;object-fit:cover;display:block;cursor:pointer}
 #view{position:fixed;inset:0;background:#000;display:none}
 #track{display:flex;height:100%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
 #track img{flex:0 0 100%;width:100%;height:100%;object-fit:contain;scroll-snap-align:center;scroll-snap-stop:always}
-#close{position:absolute;top:env(safe-area-inset-top);left:8px;background:#0008;color:#fff;border:0;border-radius:99px;padding:8px 16px}
-</style><h1>Renders</h1><div id="grid"></div>
+#close{position:absolute;top:calc(8px + env(safe-area-inset-top));left:8px;background:#0008;color:#fff;border:0;border-radius:99px;padding:8px 16px;font:inherit}
+</style>
+<h1>Renders</h1>
+<div id="grid"></div>
 <div id="view"><div id="track"></div><button id="close">Back</button></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
-const shut=()=>{view.style.display="none";document.body.style.overflow=""};
-close_=document.getElementById("close");close_.onclick=shut;
-onkeydown=e=>{if(e.key==="Escape")shut();if(e.key==="ArrowRight")track.scrollBy({left:track.clientWidth,behavior:"smooth"});if(e.key==="ArrowLeft")track.scrollBy({left:-track.clientWidth,behavior:"smooth"})};
-listRenders().then(names=>{
-  if(!names.length){grid.textContent="No renders yet.";return}
+const db = supabase.createClient("https://wbelngsoalqerykiwyoe.supabase.co", "sb_publishable_49suVahwoLqwIYLEkyCWrw_oN7nZYA3");
+const store = db.storage.from("renders");
+const url = p => store.getPublicUrl(p).data.publicUrl;
+const grid = document.getElementById("grid");
+const view = document.getElementById("view");
+const track = document.getElementById("track");
+
+function shut(){ view.style.display="none"; document.body.style.overflow=""; }
+document.getElementById("close").onclick = shut;
+onkeydown = e => {
+  if(e.key==="Escape") shut();
+  if(e.key==="ArrowRight") track.scrollBy({left:track.clientWidth,behavior:"smooth"});
+  if(e.key==="ArrowLeft") track.scrollBy({left:-track.clientWidth,behavior:"smooth"});
+};
+
+async function load(){
+  const {data,error} = await store.list("full",{limit:1000,sortBy:{column:"name",order:"desc"}});
+  if(error){ grid.textContent="Couldn't load renders: "+error.message; return; }
+  const names = data.map(f=>f.name).filter(n=>n.endsWith(".jpg"));
+  if(!names.length){ grid.textContent="No renders yet."; return; }
   names.forEach((n,i)=>{
-    const t=new Image();t.src=url("thumb/"+n);t.loading="lazy";t.alt="Render "+(i+1);
-    const f=new Image();f.src=url("full/"+n);f.loading="lazy";f.alt=t.alt;
-    t.onclick=()=>{view.style.display="block";document.body.style.overflow="hidden";track.scrollLeft=i*track.clientWidth};
-    grid.append(t);track.append(f);
+    const t = new Image(); t.loading="lazy"; t.src=url("thumb/"+n); t.alt="Render "+(i+1);
+    const f = new Image(); f.loading="lazy"; f.src=url("full/"+n); f.alt=t.alt;
+    t.onclick = () => { view.style.display="block"; document.body.style.overflow="hidden"; track.scrollLeft=i*track.clientWidth; };
+    grid.append(t); track.append(f);
   });
-}).catch(()=>grid.textContent="Couldn't load renders. Please refresh.");
+}
+load();
 </script>
+</html>
