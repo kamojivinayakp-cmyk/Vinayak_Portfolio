@@ -1,38 +1,94 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><title>Admin</title><style>:root{color-scheme:light dark}body{margin:0;background:Canvas;color:CanvasText;font:16px -apple-system,system-ui,sans-serif}#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}@media(min-width:700px){#grid{grid-template-columns:repeat(6,1fr)}}#grid img{width:100%;aspect-ratio:1;object-fit:cover;display:block;cursor:pointer}h1{font-size:32px;margin:0;padding:calc(24px + env(safe-area-inset-top)) 16px 12px}button,input{font:inherit;padding:10px;margin:4px 0}</style><h1>Admin</h1>
-<form id="login" style="padding:16px"><input id="email" type="email" placeholder="Email" required> <input id="pass" type="password" placeholder="Password" required> <button>Sign in</button></form>
-<div id="panel" hidden><div style="padding:0 16px 12px"><input id="files" type="file" accept="image/*" multiple> <button id="up">Upload</button><p id="msg">Tap a render below to delete it.</p></div><div id="grid"></div></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script>
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Admin</title>
+<style>
+:root{color-scheme:light dark}
+body{margin:0;background:Canvas;color:CanvasText;font:16px -apple-system,system-ui,sans-serif}
+h1,form,#tools{padding:0 16px}
+button,input{font:inherit;padding:10px;margin:4px 0}
+#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
+@media(min-width:700px){#grid{grid-template-columns:repeat(6,1fr)}}
+#grid img{width:100%;aspect-ratio:1;object-fit:cover;display:block;cursor:pointer}
+</style>
+<h1>Admin</h1>
+<form id="login">
+  <input id="email" type="email" placeholder="Email" required>
+  <input id="pass" type="password" placeholder="Password" required>
+  <button>Sign in</button>
+</form>
+<div id="panel" hidden>
+  <div id="tools">
+    <input id="files" type="file" accept="image/*" multiple>
+    <button id="up">Upload</button>
+    <p id="msg">Tap a render below to delete it.</p>
+  </div>
+  <div id="grid"></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
+const db = supabase.createClient("https://wbelngsoalqerykiwyoe.supabase.co", "sb_publishable_49suVahwoLqwIYLEkyCWrw_oN7nZYA3");
+const store = db.storage.from("renders");
+const url = p => store.getPublicUrl(p).data.publicUrl;
+const $ = id => document.getElementById(id);
+
 async function show(){
-  const {data}=await db.auth.getSession(); if(!data.session) return;
-  login.hidden=true; panel.hidden=false; grid.textContent="";
-  for(const n of await listRenders()){
-    const t=new Image();t.src=url("thumb/"+n);
-    t.onclick=async()=>{if(confirm("Delete this render?")){const {error}=await store.remove(["full/"+n,"thumb/"+n]);if(error)msg.textContent=error.message;show()}};
-    grid.append(t);
-  }
+  const {data:auth} = await db.auth.getSession();
+  if(!auth.session) return;
+  $("login").hidden=true; $("panel").hidden=false;
+  const {data,error} = await store.list("full",{limit:1000,sortBy:{column:"name",order:"desc"}});
+  if(error){ $("msg").textContent=error.message; return; }
+  $("grid").textContent="";
+  data.filter(f=>f.name.endsWith(".jpg")).forEach(({name})=>{
+    const t = new Image(); t.src=url("thumb/"+name);
+    t.onclick = async () => {
+      if(!confirm("Delete this render?")) return;
+      const {error} = await store.remove(["full/"+name,"thumb/"+name]);
+      if(error) $("msg").textContent=error.message;
+      show();
+    };
+    $("grid").append(t);
+  });
 }
-login.onsubmit=async e=>{e.preventDefault();const {error}=await db.auth.signInWithPassword({email:email.value,password:pass.value});if(error)alert(error.message);else show()};
+
+$("login").onsubmit = async e => {
+  e.preventDefault();
+  const {error} = await db.auth.signInWithPassword({email:$("email").value,password:$("pass").value});
+  if(error) alert(error.message); else show();
+};
+
 async function shrink(file,max){
-  const b=await createImageBitmap(file),s=Math.min(1,max/Math.max(b.width,b.height)),c=document.createElement("canvas");
-  c.width=b.width*s;c.height=b.height*s;
-  const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(b,0,0,c.width,c.height);
+  const b = await createImageBitmap(file);
+  const s = Math.min(1,max/Math.max(b.width,b.height));
+  const c = document.createElement("canvas");
+  c.width=b.width*s; c.height=b.height*s;
+  const x = c.getContext("2d");
+  x.fillStyle="#fff"; x.fillRect(0,0,c.width,c.height);
+  x.drawImage(b,0,0,c.width,c.height);
   return new Promise(r=>c.toBlob(r,"image/jpeg",0.9));
 }
-up.onclick=async()=>{
-  const list=[...files.files]; if(!list.length) return; up.disabled=true; let failed=0;
+
+$("up").onclick = async () => {
+  const list = [...$("files").files];
+  if(!list.length) return;
+  $("up").disabled=true;
+  let failed=0, reason="";
   for(const [i,f] of list.entries()){
-    msg.textContent=`Uploading ${i+1} of ${list.length}`;
+    $("msg").textContent=`Uploading ${i+1} of ${list.length}`;
     try{
-      const n=Date.now()+"-"+i+".jpg";
+      const n = Date.now()+"-"+i+".jpg";
       for(const [dir,max] of [["thumb",600],["full",2560]]){
-        const {error}=await store.upload(dir+"/"+n,await shrink(f,max),{contentType:"image/jpeg"});
+        const {error} = await store.upload(dir+"/"+n,await shrink(f,max),{contentType:"image/jpeg"});
         if(error) throw error;
       }
-    }catch(e){failed++}
+    }catch(e){ failed++; reason=e.message; }
   }
-  msg.textContent=failed?`${failed} of ${list.length} failed to upload.`:`Uploaded ${list.length}.`;
-  up.disabled=false;files.value="";show();
+  $("msg").textContent = failed ? `${failed} of ${list.length} failed: ${reason}` : `Uploaded ${list.length}.`;
+  $("up").disabled=false; $("files").value="";
+  show();
 };
 show();
 </script>
+</html>
